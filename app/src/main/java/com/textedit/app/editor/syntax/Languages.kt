@@ -144,8 +144,9 @@ object Css : RegexLanguage(
     }
 }
 
-object Html : RegexLanguage(
-    "HTML",
+/** Tags, attributes, comments and entities; shared by HTML and XML. */
+open class Markup(name: String) : RegexLanguage(
+    name,
     listOf(
         Rule("<!--[\\s\\S]*?(?:-->|\\z)", TokenType.Comment),
         Rule("<!\\[CDATA\\[[\\s\\S]*?(?:]]>|\\z)", TokenType.String),
@@ -171,6 +172,11 @@ object Html : RegexLanguage(
         }
     }
 
+}
+
+object Xml : Markup("XML")
+
+object Html : Markup("HTML") {
     /** Colours `<script>` and `<style>` bodies with the JavaScript and CSS rules. */
     override fun tokenize(text: CharSequence, sink: TokenSink, from: Int, to: Int) {
         val embedded = Regex("<(script|style)\\b[^>]*>", RegexOption.IGNORE_CASE)
@@ -192,18 +198,190 @@ object Html : RegexLanguage(
     }
 }
 
+private const val C_FAMILY_NUMBER =
+    "\\b(?:0[xX][0-9a-fA-F']+|0[bB][01']+|\\d[\\d']*(?:\\.[\\d']*)?(?:[eE][+-]?\\d+)?)[uUlLfFdD]*\\b|\\B\\.\\d+(?:[eE][+-]?\\d+)?[fFdD]?\\b"
+
+object Java : RegexLanguage(
+    "Java",
+    listOf(
+        Rule("//[^\\n]*", TokenType.Comment),
+        Rule("/\\*[\\s\\S]*?(?:\\*/|\\z)", TokenType.Comment),
+        Rule("\"\"\"[\\s\\S]*?(?:\"\"\"|\\z)", TokenType.String),
+        Rule("$DQ_STRING|$SQ_STRING", TokenType.String),
+        Rule("@[A-Za-z_][\\w.]*", TokenType.Decorator),
+        Rule("(?<=\\b(?:class|interface|enum|record|extends|implements|new|throws)\\s{1,20})[A-Za-z_$][\\w$]*", TokenType.Type),
+        Rule(
+            words(
+                "abstract", "assert", "break", "case", "catch", "class", "const", "continue", "default",
+                "do", "else", "enum", "exports", "extends", "final", "finally", "for", "goto", "if",
+                "implements", "import", "instanceof", "interface", "module", "native", "new", "non-sealed",
+                "package", "permits", "private", "protected", "public", "record", "requires", "return",
+                "sealed", "static", "strictfp", "super", "switch", "synchronized", "throw", "throws",
+                "transient", "try", "var", "volatile", "when", "while", "yield",
+            ),
+            TokenType.Keyword,
+        ),
+        Rule(words("true", "false", "null", "this"), TokenType.Constant),
+        Rule(words("boolean", "byte", "char", "double", "float", "int", "long", "short", "void"), TokenType.Type),
+        Rule(C_FAMILY_NUMBER, TokenType.Number),
+        Rule("\\b[A-Z][A-Z0-9_]{2,}\\b", TokenType.Constant),
+        Rule("[A-Za-z_$][\\w$]*(?=\\s*\\()", TokenType.Function),
+        Rule("\\b[A-Z][\\w$]*\\b", TokenType.Type),
+    ),
+)
+
+object CFamily : RegexLanguage(
+    "C/C++",
+    listOf(
+        Rule("//[^\\n]*", TokenType.Comment),
+        Rule("/\\*[\\s\\S]*?(?:\\*/|\\z)", TokenType.Comment),
+        Rule("(?<=#\\s{0,8}include\\s{0,8})<[^>\\n]*>?", TokenType.String),
+        Rule("\\b(?:u8|[uUL])?R\"(?<rawDelim>[^(\\s]{0,16})\\([\\s\\S]*?(?:\\)\\k<rawDelim>\"|\\z)", TokenType.String),
+        Rule("\\b(?:u8|[uUL])?(?:$DQ_STRING|$SQ_STRING)", TokenType.String),
+        Rule("$DQ_STRING|$SQ_STRING", TokenType.String),
+        Rule("^\\s*#\\s*[A-Za-z_]\\w*", TokenType.Decorator),
+        Rule("(?<=\\b(?:class|struct|union|enum|typename|namespace)\\s{1,20})[A-Za-z_]\\w*", TokenType.Type),
+        Rule(
+            words(
+                "alignas", "alignof", "asm", "auto", "break", "case", "catch", "class", "co_await",
+                "co_return", "co_yield", "concept", "const", "consteval", "constexpr", "constinit",
+                "const_cast", "continue", "decltype", "default", "delete", "do", "dynamic_cast", "else",
+                "enum", "explicit", "export", "extern", "final", "for", "friend", "goto", "if", "inline",
+                "mutable", "namespace", "new", "noexcept", "operator", "override", "private", "protected",
+                "public", "register", "reinterpret_cast", "requires", "restrict", "return", "sizeof",
+                "static", "static_assert", "static_cast", "struct", "switch", "template", "thread_local",
+                "throw", "try", "typedef", "typeid", "typename", "union", "using", "virtual", "volatile",
+                "while", "_Atomic", "_Generic", "_Noreturn", "_Static_assert", "_Thread_local",
+            ),
+            TokenType.Keyword,
+        ),
+        Rule(words("true", "false", "nullptr", "NULL", "this", "stdin", "stdout", "stderr"), TokenType.Constant),
+        Rule(
+            words(
+                "bool", "char", "char8_t", "char16_t", "char32_t", "double", "float", "int", "long",
+                "short", "signed", "unsigned", "void", "wchar_t", "_Bool", "_Complex", "size_t",
+                "ssize_t", "ptrdiff_t", "[a-z][a-z0-9_]*_t", "FILE", "std",
+            ),
+            TokenType.Type,
+        ),
+        Rule(C_FAMILY_NUMBER, TokenType.Number),
+        Rule("\\b[A-Z][A-Z0-9_]{2,}\\b", TokenType.Constant),
+        Rule("[A-Za-z_]\\w*(?=\\s*\\()", TokenType.Function),
+    ),
+)
+
+object Bash : RegexLanguage(
+    "Bash",
+    listOf(
+        Rule("(?<![\\w$#{}\\\\])#[^\\n]*", TokenType.Comment),
+        Rule("\\$'(?:[^'\\\\]++|\\\\[\\s\\S])*+'?", TokenType.String),
+        Rule("\"(?:[^\"\\\\]++|\\\\[\\s\\S])*+\"?", TokenType.String),
+        Rule("'[^']*+'?", TokenType.String),
+        Rule("\\$(?:\\{[^}\\n]*\\}?|[A-Za-z_]\\w*|[0-9@*#?$!-])", TokenType.Property),
+        Rule("(?<=^|[\\s;&|(])(?:function\\s+)?[A-Za-z_][\\w.-]*(?=\\s*\\(\\s*\\))", TokenType.Function),
+        Rule(
+            "(?<![\\w.-])(?:if|then|else|elif|fi|case|esac|for|select|while|until|do|done|in|function|time|coproc)(?![\\w.-])",
+            TokenType.Keyword,
+        ),
+        Rule(
+            "(?<![\\w.-])(?:alias|bg|bind|break|builtin|caller|cd|command|compgen|complete|continue|declare|" +
+                "dirs|disown|echo|enable|eval|exec|exit|export|false|fc|fg|getopts|hash|help|history|jobs|kill|" +
+                "let|local|logout|mapfile|popd|printf|pushd|pwd|read|readarray|readonly|return|set|shift|shopt|" +
+                "source|suspend|test|times|trap|true|type|typeset|ulimit|umask|unalias|unset|wait)(?![\\w.-])",
+            TokenType.Function,
+        ),
+        Rule("(?<=\\s)--?[A-Za-z][\\w-]*", TokenType.Attribute),
+        Rule("(?<![\\w.-])\\d+(?![\\w.-])", TokenType.Number),
+    ),
+)
+
+object Markdown : RegexLanguage(
+    "Markdown",
+    listOf(
+        Rule("<!--[\\s\\S]*?(?:-->|\\z)", TokenType.Comment),
+        Rule("^ {0,3}#{1,6}(?:[ \\t][^\\n]*)?$", TokenType.Keyword),
+        Rule("^[^\\n]+\\n {0,3}(?:=+|-+)[ \\t]*$", TokenType.Keyword),
+        Rule("^ {0,3}>[^\\n]*", TokenType.Comment),
+        Rule("^ {0,3}(?:(?:-[ \\t]*){3,}|(?:\\*[ \\t]*){3,}|(?:_[ \\t]*){3,})$", TokenType.Comment),
+        Rule("^[ \\t]*(?:[-*+]|\\d{1,9}[.)])(?=[ \\t])(?:[ \\t]+\\[[ xX]\\])?", TokenType.Tag),
+        Rule("``[^\\n]+?``|`[^`\\n]+`", TokenType.String),
+        Rule("!?\\[[^\\]\\n]*\\](?:\\([^)\\n]*\\)|\\[[^\\]\\n]*\\])", TokenType.Function),
+        Rule("^ {0,3}\\[[^\\]\\n]+\\]:[^\\n]*", TokenType.Function),
+        Rule("<(?:https?|mailto|ftp):[^>\\s]+>|\\bhttps?://[^\\s<>)\\]]+", TokenType.Function),
+        Rule("\\*\\*(?=\\S)[^\\n]*?\\S\\*\\*|__(?=\\S)[^\\n]*?\\S__", TokenType.Type),
+        Rule("(?<![*\\w])\\*(?=[^*\\s])[^*\\n]*?[^*\\s]?\\*(?![*\\w])|(?<![_\\w])_(?=[^_\\s])[^_\\n]*?_(?![_\\w])", TokenType.Constant),
+        Rule("~~(?=\\S)[^\\n]*?~~", TokenType.Comment),
+        Rule("&(?:#\\d+|#x[0-9a-fA-F]+|\\w+);", TokenType.Constant),
+    ),
+) {
+    private val fenceOpen = Regex("^ {0,3}(`{3,}|~{3,})[ \\t]*([^\\s`]*)[^\\n]*$", RegexOption.MULTILINE)
+
+    /** Fenced code blocks are coloured with the language named after the fence, when it is known. */
+    override fun tokenize(text: CharSequence, sink: TokenSink, from: Int, to: Int) {
+        val region = text.subSequence(0, to)
+        var pos = from
+        while (pos < to) {
+            val open = fenceOpen.find(region, pos)
+            if (open == null) {
+                super.tokenize(text, sink, pos, to)
+                return
+            }
+            super.tokenize(text, sink, pos, open.range.first)
+            sink.add(open.range.first, open.range.last + 1, TokenType.Comment)
+            val fence = open.groupValues[1]
+            val bodyStart = (open.range.last + 2).coerceAtMost(to)
+            val close = Regex("^ {0,3}${Regex.escape(fence)}${fence[0]}*[ \\t]*$", RegexOption.MULTILINE).find(region, bodyStart)
+            val bodyEnd = close?.range?.first ?: to
+            val language = Languages.forFenceInfo(open.groupValues[2])
+            if (language != null && language !== this) {
+                language.tokenize(text, sink, bodyStart, bodyEnd)
+            } else {
+                sink.add(bodyStart, bodyEnd, TokenType.String)
+            }
+            if (close == null) return
+            sink.add(close.range.first, close.range.last + 1, TokenType.Comment)
+            pos = close.range.last + 1
+        }
+    }
+}
+
 object Languages {
-    val all: List<Language> = listOf(Css, Html, JavaScript, Json, Python)
+    val all: List<Language> = listOf(Bash, CFamily, Css, Html, Java, JavaScript, Json, Markdown, Python, Xml)
+
+    private val bashFileNames = setOf(
+        ".bashrc", ".bash_profile", ".bash_login", ".bash_logout", ".bash_aliases", ".profile",
+        ".zshrc", ".zshenv", ".zprofile", ".zlogin", "PKGBUILD", "APKBUILD",
+    )
+
+    private val fenceAliases = mapOf(
+        "python" to "py", "python3" to "py", "javascript" to "js", "node" to "js", "typescript" to "ts",
+        "shell" to "sh", "bash" to "sh", "zsh" to "sh", "console" to "sh", "shellsession" to "sh",
+        "c++" to "cpp", "markdown" to "md",
+    )
 
     fun forFileName(name: String?): Language? {
-        val ext = name?.substringAfterLast('.', "")?.lowercase() ?: return null
+        if (name == null) return null
+        if (name in bashFileNames) return Bash
+        val ext = name.substringAfterLast('.', "").lowercase()
         return when (ext) {
             "json", "jsonc", "json5", "geojson", "webmanifest" -> Json
             "py", "pyw", "pyi" -> Python
             "js", "mjs", "cjs", "jsx", "ts", "mts", "cts", "tsx" -> JavaScript
-            "html", "htm", "xhtml", "xml", "svg", "vue", "plist" -> Html
+            "html", "htm", "xhtml", "vue" -> Html
+            "xml", "svg", "plist", "xsd", "xsl", "xslt", "rss", "atom", "kml", "gpx", "csproj", "iml", "pom", "xaml", "fxml" -> Xml
             "css", "scss", "less" -> Css
+            "md", "markdown", "mdown", "mkd", "mdx" -> Markdown
+            "sh", "bash", "zsh", "ksh", "ebuild", "bashrc", "zshrc" -> Bash
+            "java" -> Java
+            "c", "h", "cpp", "cc", "cxx", "c++", "hpp", "hh", "hxx", "h++", "ipp", "inl", "ino", "cu", "cuh", "m", "mm" -> CFamily
             else -> null
         }
+    }
+
+    /** The language for a Markdown fence info string such as "python" or "c++". */
+    fun forFenceInfo(info: String): Language? {
+        val key = info.lowercase().removePrefix("{").removePrefix(".").removeSuffix("}")
+        if (key.isEmpty()) return null
+        return forFileName("x." + (fenceAliases[key] ?: key))
     }
 }

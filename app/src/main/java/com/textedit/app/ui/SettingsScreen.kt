@@ -181,7 +181,7 @@ fun SettingsScreen(workspace: Workspace, settings: Settings, repo: SettingsRepos
                         SwitchItem(1, count, Icons.Outlined.Highlight, "Highlight current line", null, settings.highlightCurrentLine, repo::setHighlightCurrentLine)
                         SwitchItem(2, count, Icons.Outlined.Spellcheck, "Check spelling", "Underline misspelled words", settings.spellCheck, repo::setSpellCheck)
                         SwitchItem(3, count, Icons.AutoMirrored.Outlined.WrapText, "Wrap lines", "Alt+W", settings.wrapLines, repo::setWrapLines)
-                        SwitchItem(4, count, Icons.Outlined.Code, "Syntax highlighting", "CSS, HTML, JavaScript, JSON and Python", settings.syntaxHighlighting, repo::setSyntaxHighlighting)
+                        SwitchItem(4, count, Icons.Outlined.Code, "Syntax highlighting", "Bash, C/C++, CSS, HTML, Java, JavaScript, JSON, Markdown, Python, XML", settings.syntaxHighlighting, repo::setSyntaxHighlighting)
                     }
                 }
 
