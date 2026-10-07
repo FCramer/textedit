@@ -378,6 +378,30 @@ object Languages {
         }
     }
 
+    /** Picks a language from the file name, falling back to the script's `#!` line. */
+    fun detect(name: String?, text: CharSequence): Language? = forFileName(name) ?: forShebang(text)
+
+    /**
+     * The language named by a shebang such as `#!/bin/bash`, `#!/usr/bin/env python3` or
+     * `#!/usr/bin/env -S node --flag`.
+     */
+    fun forShebang(text: CharSequence): Language? {
+        if (text.length < 3 || text[0] != '#' || text[1] != '!') return null
+        var end = 2
+        while (end < text.length && end < 256 && text[end] != '\n') end++
+        val parts = text.subSequence(2, end).trim().split(Regex("\\s+"))
+        var interpreter = parts.firstOrNull()?.substringAfterLast('/') ?: return null
+        if (interpreter == "env") {
+            interpreter = parts.drop(1).firstOrNull { !it.startsWith("-") && '=' !in it } ?: return null
+        }
+        return when {
+            interpreter in setOf("sh", "bash", "zsh", "ksh", "mksh", "dash", "ash", "busybox") -> Bash
+            interpreter.startsWith("python") || interpreter == "pypy" || interpreter == "pypy3" -> Python
+            interpreter in setOf("node", "nodejs", "deno", "bun", "ts-node", "tsx") -> JavaScript
+            else -> null
+        }
+    }
+
     /** The language for a Markdown fence info string such as "python" or "c++". */
     fun forFenceInfo(info: String): Language? {
         val key = info.lowercase().removePrefix("{").removePrefix(".").removeSuffix("}")

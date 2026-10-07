@@ -145,6 +145,27 @@ class LanguagesTest {
     }
 
     @Test
+    fun shebangs() {
+        assertSame(Bash, Languages.forShebang("#!/bin/bash\necho hi"))
+        assertSame(Bash, Languages.forShebang("#!/bin/sh"))
+        assertSame(Bash, Languages.forShebang("#! /usr/bin/env zsh\n"))
+        assertSame(Bash, Languages.forShebang("#!/usr/bin/env -S bash -euo pipefail\n"))
+        assertSame(Python, Languages.forShebang("#!/usr/bin/env python3\nprint(1)"))
+        assertSame(Python, Languages.forShebang("#!/usr/bin/python3.12"))
+        assertSame(JavaScript, Languages.forShebang("#!/usr/bin/env node"))
+        assertSame(null, Languages.forShebang("#!/usr/bin/env perl"))
+        assertSame(null, Languages.forShebang("# just a comment\n#!/bin/bash"))
+        assertSame(null, Languages.forShebang(""))
+    }
+
+    @Test
+    fun fileNameWinsOverShebang() {
+        assertSame(Bash, Languages.detect("deploy", "#!/bin/bash\n"))
+        assertSame(Python, Languages.detect("tool.py", "#!/bin/bash\n"))
+        assertSame(null, Languages.detect("Untitled Document 1", "hello"))
+    }
+
+    @Test
     fun hugeUnterminatedStringsDoNotOverflow() {
         val text = "\"" + "a\\\"".repeat(200_000)
         for (language in Languages.all) language.tokenize(text)

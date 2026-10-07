@@ -107,6 +107,7 @@ class Workspace(
         val tab = EditorTab(nextId++, editor)
         tab.name = untitledName()
         editor.onUserEdit = {
+            if (Languages.forFileName(tab.name) == null) detectLanguage(tab)
             tab.editCount++
             tab.dirty = true
             if (search.visible && tab === active) scheduleSearchRefresh()
@@ -164,6 +165,11 @@ class Workspace(
         if (search.visible) runSearch(fromCaret = true, scroll = false)
     }
 
+    /** File name first, then the `#!` line; cheap enough to run on every edit. */
+    private fun detectLanguage(tab: EditorTab) {
+        tab.editor.language = Languages.detect(tab.name, tab.editor.text)
+    }
+
     fun applyConfig(config: EditorConfig) {
         if (config == editorConfig) return
         editorConfig = config
@@ -214,8 +220,8 @@ class Workspace(
                 tab.name = loaded.name
                 tab.location = loaded.location
                 tab.lineEnding = loaded.lineEnding
-                tab.editor.language = Languages.forFileName(loaded.name)
                 tab.editor.setDocument(loaded.text)
+                detectLanguage(tab)
                 tab.dirty = false
                 if (search.visible && tab === active) runSearch(fromCaret = true, scroll = false)
             }.onFailure {
@@ -315,7 +321,7 @@ class Workspace(
         tab.uri = uri
         tab.name = displayName(uri)
         tab.location = locationOf(uri)
-        tab.editor.language = Languages.forFileName(tab.name)
+        detectLanguage(tab)
         save(tab, then)
     }
 
@@ -620,12 +626,12 @@ class Workspace(
             tab.name = entry.optString("name", tab.name)
             tab.lineEnding = entry.optString("lineEnding", "\n")
             tab.uri = uri
-            tab.editor.language = Languages.forFileName(tab.name)
             if (draft != null) {
                 tab.loading = true
                 scope.launch {
                     val text = withContext(Dispatchers.IO) { runCatching { draft.readText() }.getOrDefault("") }
                     tab.editor.setDocument(text)
+                    detectLanguage(tab)
                     tab.loading = false
                     tab.dirty = true
                     if (uri != null) tab.location = withContext(Dispatchers.IO) { locationOf(uri) }
