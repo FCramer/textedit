@@ -473,7 +473,7 @@ class Workspace(
             return
         }
         suppressSearchRefresh = true
-        editor.text.replace(start, end, replacement)
+        editor.programmaticEdit { editor.text.replace(start, end, replacement) }
         suppressSearchRefresh = false
         runSearch(fromCaret = true, scroll = true, anchor = start + replacement.length)
     }
@@ -491,7 +491,8 @@ class Workspace(
             for (i in count - 1 downTo 0) {
                 val start = search.ranges[i * 2]
                 val end = search.ranges[i * 2 + 1]
-                text.replace(start, end, replacementFor(pattern, text.substring(start, end)))
+                val replacement = replacementFor(pattern, text.substring(start, end))
+                editor.programmaticEdit { text.replace(start, end, replacement) }
             }
         } catch (e: Exception) {
             messages.tryEmit("Invalid replacement: ${e.message}")
@@ -544,6 +545,8 @@ class Workspace(
                 KeyEvent.KEYCODE_P -> { print(); return true }
                 KeyEvent.KEYCODE_I, KeyEvent.KEYCODE_L -> { showGoToLine = true; return true }
                 KeyEvent.KEYCODE_NUMPAD_ADD -> { zoom(1); return true }
+                KeyEvent.KEYCODE_RIGHT_BRACKET -> { active.editor.indentLines(); return true }
+                KeyEvent.KEYCODE_LEFT_BRACKET -> { active.editor.outdentLines(); return true }
                 KeyEvent.KEYCODE_NUMPAD_SUBTRACT -> { zoom(-1); return true }
             }
             when (char) {
@@ -551,6 +554,8 @@ class Workspace(
                 '-', '_' -> { zoom(-1); return true }
                 '0' -> { zoom(0); return true }
                 ',' -> { showSettings = true; return true }
+                ']' -> { active.editor.indentLines(); return true }
+                '[' -> { active.editor.outdentLines(); return true }
             }
         }
         if (alt && !ctrl) {

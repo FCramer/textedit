@@ -145,6 +145,35 @@ class LanguagesTest {
     }
 
     @Test
+    fun latex() {
+        val c = colours(
+            Latex,
+            """
+            \documentclass[11pt]{article}
+            \section*{Intro} % a comment
+            Costs 5\% and ${'$'}a^2 + b^2${'$'} inline.
+            \begin{equation}
+              \frac{1}{2} \\
+            \end{equation}
+            \vspace{2em}
+            """.trimIndent(),
+        )
+        assertToken(c, "\\documentclass", TokenType.Keyword)
+        assertToken(c, "[11pt]", TokenType.Attribute)
+        assertToken(c, "\\section*", TokenType.Keyword)
+        assertToken(c, "% a comment", TokenType.Comment)
+        assertToken(c, "\\%", TokenType.Constant)
+        assertToken(c, "${'$'}a^2 + b^2${'$'}", TokenType.String)
+        assertToken(c, "\\begin", TokenType.Keyword)
+        assertToken(c, "equation", TokenType.Type)
+        assertToken(c, "\\frac", TokenType.Function)
+        assertToken(c, "\\\\", TokenType.Constant)
+        assertToken(c, "2em", TokenType.Number)
+        assertSame(Latex, Languages.forFileName("thesis.tex"))
+        assertSame(Latex, Languages.forFenceInfo("latex"))
+    }
+
+    @Test
     fun shebangs() {
         assertSame(Bash, Languages.forShebang("#!/bin/bash\necho hi"))
         assertSame(Bash, Languages.forShebang("#!/bin/sh"))

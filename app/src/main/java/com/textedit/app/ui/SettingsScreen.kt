@@ -22,6 +22,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Brightness4
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.DataObject
 import androidx.compose.material.icons.outlined.FontDownload
 import androidx.compose.material.icons.outlined.FormatListNumbered
 import androidx.compose.material.icons.outlined.FormatSize
@@ -181,17 +182,18 @@ fun SettingsScreen(workspace: Workspace, settings: Settings, repo: SettingsRepos
                         SwitchItem(1, count, Icons.Outlined.Highlight, "Highlight current line", null, settings.highlightCurrentLine, repo::setHighlightCurrentLine)
                         SwitchItem(2, count, Icons.Outlined.Spellcheck, "Check spelling", "Underline misspelled words", settings.spellCheck, repo::setSpellCheck)
                         SwitchItem(3, count, Icons.AutoMirrored.Outlined.WrapText, "Wrap lines", "Alt+W", settings.wrapLines, repo::setWrapLines)
-                        SwitchItem(4, count, Icons.Outlined.Code, "Syntax highlighting", "Bash, C/C++, CSS, HTML, Java, JavaScript, JSON, Markdown, Python, XML", settings.syntaxHighlighting, repo::setSyntaxHighlighting)
+                        SwitchItem(4, count, Icons.Outlined.Code, "Syntax highlighting", "Bash, C/C++, CSS, HTML, Java, JavaScript, JSON, LaTeX, Markdown, Python, XML", settings.syntaxHighlighting, repo::setSyntaxHighlighting)
                     }
                 }
 
                 item { SectionHeader("Indentation") }
                 item {
                     Group {
-                        val count = 3
+                        val count = 4
                         SwitchItem(0, count, Icons.AutoMirrored.Outlined.FormatIndentIncrease, "Auto-indent", "New lines keep the indentation of the previous one", settings.autoIndent, repo::setAutoIndent)
+                        SwitchItem(1, count, Icons.Outlined.DataObject, "Auto-close brackets and tags", "Insert the matching ) ] } \" and </tag> as you type", settings.autoClose, repo::setAutoClose)
                         SegmentedListItem(
-                            shapes = ListItemDefaults.segmentedShapes(1, count),
+                            shapes = ListItemDefaults.segmentedShapes(2, count),
                             colors = groupColors(),
                             leadingContent = { Icon(Icons.Outlined.SpaceBar, contentDescription = null) },
                             trailingContent = {
@@ -206,7 +208,7 @@ fun SettingsScreen(workspace: Workspace, settings: Settings, repo: SettingsRepos
                             },
                         ) { Text("Indent with") }
                         SegmentedListItem(
-                            shapes = ListItemDefaults.segmentedShapes(2, count),
+                            shapes = ListItemDefaults.segmentedShapes(3, count),
                             colors = groupColors(),
                             leadingContent = { Spacer(Modifier.size(24.dp)) },
                             trailingContent = {
@@ -369,6 +371,7 @@ private val shortcuts = listOf(
     "Editing" to listOf(
         "Ctrl+Z / Shift+Ctrl+Z" to "Undo / redo",
         "Tab / Shift+Tab" to "Indent / unindent",
+        "Ctrl+] / Ctrl+[" to "Indent / outdent selected lines",
         "Alt+Up / Alt+Down" to "Move line(s) up / down",
         "Ctrl+I" to "Go to line",
     ),

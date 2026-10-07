@@ -36,6 +36,7 @@ data class Settings(
     val spellCheck: Boolean = false,
     val wrapLines: Boolean = true,
     val autoIndent: Boolean = true,
+    val autoClose: Boolean = true,
     val indentStyle: IndentStyle = IndentStyle.Spaces,
     val tabWidth: Int = 4,
     val syntaxHighlighting: Boolean = true,
@@ -57,6 +58,7 @@ class SettingsRepository(private val context: Context) {
         val spellCheck = booleanPreferencesKey("spell_check")
         val wrapLines = booleanPreferencesKey("wrap_lines")
         val autoIndent = booleanPreferencesKey("auto_indent")
+        val autoClose = booleanPreferencesKey("auto_close")
         val indentStyle = stringPreferencesKey("indent_style")
         val tabWidth = intPreferencesKey("tab_width")
         val syntaxHighlighting = booleanPreferencesKey("syntax_highlighting")
@@ -77,6 +79,7 @@ class SettingsRepository(private val context: Context) {
             spellCheck = this[Keys.spellCheck] ?: d.spellCheck,
             wrapLines = this[Keys.wrapLines] ?: d.wrapLines,
             autoIndent = this[Keys.autoIndent] ?: d.autoIndent,
+            autoClose = this[Keys.autoClose] ?: d.autoClose,
             indentStyle = this[Keys.indentStyle]?.let { runCatching { IndentStyle.valueOf(it) }.getOrNull() } ?: d.indentStyle,
             tabWidth = this[Keys.tabWidth] ?: d.tabWidth,
             syntaxHighlighting = this[Keys.syntaxHighlighting] ?: d.syntaxHighlighting,
@@ -97,6 +100,7 @@ class SettingsRepository(private val context: Context) {
     fun setSpellCheck(v: Boolean) = edit { it[Keys.spellCheck] = v }
     fun setWrapLines(v: Boolean) = edit { it[Keys.wrapLines] = v }
     fun setAutoIndent(v: Boolean) = edit { it[Keys.autoIndent] = v }
+    fun setAutoClose(v: Boolean) = edit { it[Keys.autoClose] = v }
     fun setIndentStyle(v: IndentStyle) = edit { it[Keys.indentStyle] = v.name }
     fun setTabWidth(v: Int) = edit { it[Keys.tabWidth] = v }
     fun setSyntaxHighlighting(v: Boolean) = edit { it[Keys.syntaxHighlighting] = v }

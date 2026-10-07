@@ -345,8 +345,34 @@ object Markdown : RegexLanguage(
     }
 }
 
+object Latex : RegexLanguage(
+    "LaTeX",
+    listOf(
+        Rule("(?<!\\\\)%[^\\n]*", TokenType.Comment),
+        Rule("\\$\\$[\\s\\S]*?(?:\\$\\$|\\z)", TokenType.String),
+        Rule("\\\\\\[[\\s\\S]*?(?:\\\\\\]|\\z)", TokenType.String),
+        Rule("\\\\\\([\\s\\S]*?(?:\\\\\\)|\\z)", TokenType.String),
+        Rule("\\$(?:[^$\\\\\\n]++|\\\\.)+\\$", TokenType.String),
+        Rule("\\\\(?:begin|end)\\b", TokenType.Keyword),
+        Rule("(?<=\\\\(?:begin|end)\\s{0,8}\\{)[^}\\n]+", TokenType.Type),
+        Rule(
+            "\\\\(?:part|chapter|section|subsection|subsubsection|paragraph|subparagraph|" +
+                "documentclass|usepackage|RequirePackage|newcommand|renewcommand|providecommand|" +
+                "newenvironment|renewenvironment|def|let|input|include|includeonly|title|author|date|" +
+                "maketitle|tableofcontents|item|caption|label|ref|eqref|pageref|cite|footnote|" +
+                "if\\w*|else|fi|newif)\\b\\*?",
+            TokenType.Keyword,
+        ),
+        Rule("\\\\[A-Za-z@]+\\*?", TokenType.Function),
+        Rule("\\\\[^A-Za-z@\\s]", TokenType.Constant),
+        Rule("(?<=\\\\[A-Za-z@]{1,40}\\*?)\\[[^\\]\\[\\n{}]*\\]", TokenType.Attribute),
+        Rule("[&~]", TokenType.Constant),
+        Rule("\\b\\d+(?:\\.\\d+)?(?:pt|em|ex|cm|mm|in|bp|pc|sp|mu|\\\\\\w+)?\\b", TokenType.Number),
+    ),
+)
+
 object Languages {
-    val all: List<Language> = listOf(Bash, CFamily, Css, Html, Java, JavaScript, Json, Markdown, Python, Xml)
+    val all: List<Language> = listOf(Bash, CFamily, Css, Html, Java, JavaScript, Json, Latex, Markdown, Python, Xml)
 
     private val bashFileNames = setOf(
         ".bashrc", ".bash_profile", ".bash_login", ".bash_logout", ".bash_aliases", ".profile",
@@ -356,7 +382,7 @@ object Languages {
     private val fenceAliases = mapOf(
         "python" to "py", "python3" to "py", "javascript" to "js", "node" to "js", "typescript" to "ts",
         "shell" to "sh", "bash" to "sh", "zsh" to "sh", "console" to "sh", "shellsession" to "sh",
-        "c++" to "cpp", "markdown" to "md",
+        "c++" to "cpp", "markdown" to "md", "latex" to "tex",
     )
 
     fun forFileName(name: String?): Language? {
@@ -373,6 +399,7 @@ object Languages {
             "md", "markdown", "mdown", "mkd", "mdx" -> Markdown
             "sh", "bash", "zsh", "ksh", "ebuild", "bashrc", "zshrc" -> Bash
             "java" -> Java
+            "tex", "latex", "ltx", "sty", "cls", "dtx", "ins", "bbx", "cbx" -> Latex
             "c", "h", "cpp", "cc", "cxx", "c++", "hpp", "hh", "hxx", "h++", "ipp", "inl", "ino", "cu", "cuh", "m", "mm" -> CFamily
             else -> null
         }

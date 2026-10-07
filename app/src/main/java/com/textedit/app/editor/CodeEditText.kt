@@ -52,6 +52,7 @@ data class EditorConfig(
     val spellCheck: Boolean,
     val wrap: Boolean,
     val autoIndent: Boolean,
+    val autoClose: Boolean,
     val indentWithTabs: Boolean,
     val tabWidth: Int,
     val syntaxHighlighting: Boolean,
@@ -90,6 +91,8 @@ class CodeEditText(context: Context) : EditText(context) {
     private var initialized = false
     private var config: EditorConfig? = null
     private var loading = false
+    internal val isLoadingDocument get() = loading
+    private val autoCloser = AutoCloser(this)
 
     private var textVersion = 0
     private var tokens: Tokens? = null
@@ -122,6 +125,7 @@ class CodeEditText(context: Context) : EditText(context) {
         scrollBarSize = dp(6)
         setLineSpacing(0f, 1.15f)
         filters = arrayOf(InputFilter { source, start, end, dest, dstart, _ -> autoIndent(source, start, end, dest, dstart) })
+        addTextChangedListener(autoCloser)
         addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {
                 if (start < nlCacheOffset) {
@@ -157,6 +161,7 @@ class CodeEditText(context: Context) : EditText(context) {
         val old = config
         config = c
 
+        autoCloser.enabled = c.autoClose
         if (old?.spellCheck != c.spellCheck) {
             inputType = inputTypeFor(c.spellCheck)
             if (!c.spellCheck) {
@@ -256,9 +261,28 @@ class CodeEditText(context: Context) : EditText(context) {
 
     override fun onTextContextMenuItem(id: Int): Boolean {
         // Pasting with formatting would bring foreign spans (and our own colours) along.
-        if (id == android.R.id.paste) return super.onTextContextMenuItem(android.R.id.pasteAsPlainText)
-        return super.onTextContextMenuItem(id)
+        if (id == android.R.id.paste) return programmaticEdit { super.onTextContextMenuItem(android.R.id.pasteAsPlainText) }
+        // Undo/redo must not trigger auto-closing for the characters they restore.
+        return programmaticEdit { super.onTextContextMenuItem(id) }
     }
+
+    /** Edits made in [block] (replace, paste, undo…) are not treated as typing. */
+    fun <T> programmaticEdit(block: () -> T): T = autoCloser.withoutAutoClose(block)
+
+    /** Ctrl+]: indents every line touched by the selection, keeping the selection. */
+    fun indentLines() {
+        val s = selectionStart
+        val e = selectionEnd
+        val starts = selectedLineStarts()
+        val unit = indentUnit(0)
+        programmaticEdit { starts.forEach { text.insert(it, unit) } }
+        // A selection starting at a line start keeps covering the whole line.
+        val newStart = if (s != e && s == starts.last()) s else s + unit.length
+        setSelection(newStart, e + unit.length * starts.size)
+    }
+
+    /** Ctrl+[: removes one level of indentation from every line touched by the selection. */
+    fun outdentLines() = programmaticEdit { unindent() }
 
     // ---------------------------------------------------------------------------------------
     // Indentation
@@ -303,7 +327,7 @@ class CodeEditText(context: Context) : EditText(context) {
         val s = selectionStart
         val e = selectionEnd
         if (s == e) {
-            text.replace(s, e, indentUnit(columnOf(s)))
+            programmaticEdit { text.replace(s, e, indentUnit(columnOf(s))) }
             return
         }
         val starts = selectedLineStarts()
@@ -319,10 +343,11 @@ class CodeEditText(context: Context) : EditText(context) {
 
     private fun unindent() {
         val tabWidth = config?.tabWidth ?: 4
-        val e = selectionEnd
-        val starts = selectedLineStarts()
-        var removed = 0
-        for (start in starts) {
+        val s0 = selectionStart
+        val e0 = selectionEnd
+        // Removed ranges in original offsets; lines are processed last-first so earlier offsets stay valid.
+        val removed = ArrayList<Pair<Int, Int>>()
+        for (start in selectedLineStarts()) {
             var n = 0
             if (start < text.length && text[start] == '\t') {
                 n = 1
@@ -331,12 +356,23 @@ class CodeEditText(context: Context) : EditText(context) {
             }
             if (n > 0) {
                 text.delete(start, start + n)
-                removed += n
+                removed += start to n
             }
         }
-        val first = starts.last()
-        if (selectionStart == selectionEnd) return
-        setSelection(first, (e - removed).coerceIn(first, text.length))
+        // The platform's own selection tracking collapses when its start point is deleted,
+        // so map the old selection through the deletions explicitly.
+        fun map(offset: Int): Int {
+            var result = offset
+            for ((start, n) in removed) {
+                result -= when {
+                    offset >= start + n -> n
+                    offset > start -> offset - start
+                    else -> 0
+                }
+            }
+            return result.coerceIn(0, text.length)
+        }
+        setSelection(map(s0), map(e0))
     }
 
     /**
@@ -354,14 +390,14 @@ class CodeEditText(context: Context) : EditText(context) {
             if (blockStart == 0) return
             val prevStart = lineStartOf(blockStart - 1)
             val prev = text.substring(prevStart, blockStart - 1)
-            text.replace(prevStart, blockEnd, "$block\n$prev")
+            programmaticEdit { text.replace(prevStart, blockEnd, "$block\n$prev") }
             val shift = blockStart - prevStart
             setSelection(s - shift, e - shift)
         } else {
             if (blockEnd >= text.length) return
             val nextEnd = lineEndOf(blockEnd + 1)
             val next = text.substring(blockEnd + 1, nextEnd)
-            text.replace(blockStart, nextEnd, "$next\n$block")
+            programmaticEdit { text.replace(blockStart, nextEnd, "$next\n$block") }
             val shift = nextEnd - blockEnd
             setSelection(s + shift, e + shift)
         }
@@ -371,7 +407,7 @@ class CodeEditText(context: Context) : EditText(context) {
     /** InputFilter: a typed newline carries over the current line's indentation. */
     private fun autoIndent(source: CharSequence, start: Int, end: Int, dest: Spanned, dstart: Int): CharSequence? {
         val c = config ?: return null
-        if (!c.autoIndent || loading || end - start != 1 || source[start] != '\n') return null
+        if (!c.autoIndent || loading || autoCloser.isSuspended || end - start != 1 || source[start] != '\n') return null
         val lineStart = if (dstart <= 0) 0 else TextUtils.lastIndexOf(dest, '\n', dstart - 1) + 1
         var i = lineStart
         while (i < dstart && (dest[i] == ' ' || dest[i] == '\t')) i++

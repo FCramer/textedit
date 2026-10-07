@@ -181,6 +181,7 @@ private fun rememberEditorConfig(settings: Settings): EditorConfig {
         spellCheck = settings.spellCheck,
         wrap = settings.wrapLines,
         autoIndent = settings.autoIndent,
+        autoClose = settings.autoClose,
         indentWithTabs = settings.indentStyle == IndentStyle.Tabs,
         tabWidth = settings.tabWidth,
         syntaxHighlighting = settings.syntaxHighlighting,
