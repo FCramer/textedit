@@ -10,7 +10,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -81,6 +83,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -101,7 +104,9 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isTertiaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
@@ -212,16 +217,24 @@ private fun EditorScreen(workspace: Workspace, settings: Settings) {
                 .consumeWindowInsets(padding)
                 .imePadding(),
         ) {
-            AnimatedVisibility(
-                visible = workspace.search.visible,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut(),
-            ) {
-                SearchBar(workspace)
-            }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 EditorHost(workspace, tab, Modifier.fillMaxSize())
                 if (tab.loading) LoadingIndicator(Modifier.align(Alignment.Center))
+                var panelHeight by remember { mutableIntStateOf(0) }
+                val panelMargin = with(LocalDensity.current) { 16.dp.roundToPx() }
+                SideEffect { tab.editor.obscuredBottom = if (workspace.search.visible) panelHeight + panelMargin * 2 else 0 }
+                // Fully qualified: the ColumnScope overload would otherwise be picked up from the outer Column.
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = workspace.search.visible,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(16.dp)
+                        .onSizeChanged { panelHeight = it.height },
+                    enter = slideInVertically { it / 2 } + fadeIn(),
+                    exit = slideOutVertically { it / 2 } + fadeOut(),
+                ) {
+                    SearchPanel(workspace)
+                }
             }
         }
     }
@@ -248,7 +261,7 @@ private fun EditorHost(workspace: Workspace, tab: EditorTab, modifier: Modifier)
 }
 
 @Composable
-private fun Tip(text: String, content: @Composable () -> Unit) {
+internal fun Tip(text: String, content: @Composable () -> Unit) {
     TooltipBox(
         positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
         tooltip = { PlainTooltip { Text(text) } },
@@ -390,237 +403,6 @@ private fun MainMenu(expanded: Boolean, onDismiss: () -> Unit, workspace: Worksp
 }
 
 @Composable
-private fun TabStrip(workspace: Workspace) {
-    val container = MaterialTheme.colorScheme.surfaceContainer
-    val tabs: @Composable () -> Unit = {
-        workspace.tabs.forEachIndexed { index, tab ->
-            EditorTabItem(
-                tab = tab,
-                selected = index == workspace.activeIndex,
-                onClick = { workspace.activate(index) },
-                onClose = { workspace.requestClose(tab) },
-            )
-        }
-    }
-    if (workspace.tabs.size <= 5) {
-        SecondaryTabRow(selectedTabIndex = workspace.activeIndex, containerColor = container, tabs = tabs)
-    } else {
-        SecondaryScrollableTabRow(
-            selectedTabIndex = workspace.activeIndex,
-            containerColor = container,
-            edgePadding = 8.dp,
-            tabs = tabs,
-        )
-    }
-}
-
-@Composable
-private fun EditorTabItem(tab: EditorTab, selected: Boolean, onClick: () -> Unit, onClose: () -> Unit) {
-    Tab(
-        selected = selected,
-        onClick = onClick,
-        modifier = Modifier
-            .height(48.dp)
-            .pointerInput(Unit) {
-                // Middle click closes a tab, as on the desktop.
-                awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        if (event.type == PointerEventType.Press && event.buttons.isTertiaryPressed) onClose()
-                    }
-                }
-            },
-        selectedContentColor = MaterialTheme.colorScheme.onSurface,
-        unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-    ) {
-        Row(
-            Modifier.padding(start = 16.dp, end = 4.dp).widthIn(max = 260.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                (if (tab.dirty) "• " else "") + tab.name,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            IconButton(onClick = onClose, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Outlined.Close, contentDescription = "Close tab", Modifier.size(18.dp))
-            }
-        }
-    }
-}
-
-@Composable
-private fun SearchField(
-    value: TextFieldValue,
-    onValueChange: (TextFieldValue) -> Unit,
-    placeholder: String,
-    modifier: Modifier = Modifier,
-    isError: Boolean = false,
-    leading: (@Composable () -> Unit)? = null,
-    trailing: (@Composable () -> Unit)? = null,
-    onEnter: (shift: Boolean) -> Unit,
-) {
-    TextField(
-        value = value,
-        onValueChange = onValueChange,
-        modifier = modifier.onPreviewKeyEvent {
-            if (it.type == KeyEventType.KeyDown && (it.key == Key.Enter || it.key == Key.NumPadEnter)) {
-                onEnter(it.isShiftPressed)
-                true
-            } else {
-                false
-            }
-        },
-        placeholder = { Text(placeholder) },
-        singleLine = true,
-        isError = isError,
-        leadingIcon = leading,
-        trailingIcon = trailing,
-        shape = CircleShape,
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search, autoCorrectEnabled = false),
-        keyboardActions = KeyboardActions(onSearch = { onEnter(false) }),
-        colors = TextFieldDefaults.colors(
-            focusedIndicatorColor = Color.Transparent,
-            unfocusedIndicatorColor = Color.Transparent,
-            errorIndicatorColor = Color.Transparent,
-            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-        ),
-    )
-}
-
-@Composable
-private fun SearchBar(workspace: Workspace) {
-    val search = workspace.search
-    var query by remember { mutableStateOf(TextFieldValue(search.query)) }
-    var replacement by remember { mutableStateOf(TextFieldValue(search.replacement)) }
-    val focus = remember { FocusRequester() }
-
-    LaunchedEffect(search.focusRequests) {
-        query = TextFieldValue(search.query, TextRange(0, search.query.length))
-        focus.requestFocus()
-    }
-
-    fun rerun() = workspace.runSearch(fromCaret = true, scroll = true)
-
-    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-        Column(
-            Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SearchField(
-                    value = query,
-                    onValueChange = {
-                        query = it
-                        if (it.text != search.query) {
-                            search.query = it.text
-                            rerun()
-                        }
-                    },
-                    placeholder = "Find",
-                    modifier = Modifier.weight(1f).focusRequester(focus),
-                    isError = search.invalid || (search.query.isNotEmpty() && search.matchCount == 0),
-                    leading = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                    trailing = {
-                        if (search.query.isNotEmpty()) {
-                            Text(
-                                when {
-                                    search.invalid -> "Invalid pattern"
-                                    search.matchCount == 0 -> "No results"
-                                    else -> "${search.current + 1} of ${search.matchCount}"
-                                },
-                                style = MaterialTheme.typography.labelLarge,
-                                modifier = Modifier.padding(end = 16.dp),
-                            )
-                        }
-                    },
-                    onEnter = { shift -> workspace.findNext(forward = !shift) },
-                )
-                Tip("Previous match (Shift+Ctrl+G)") {
-                    FilledTonalIconButton(onClick = { workspace.findNext(forward = false) }) {
-                        Icon(Icons.Outlined.KeyboardArrowUp, contentDescription = "Previous match")
-                    }
-                }
-                Tip("Next match (Ctrl+G)") {
-                    FilledTonalIconButton(onClick = { workspace.findNext(forward = true) }) {
-                        Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = "Next match")
-                    }
-                }
-                SearchOptions(workspace)
-                Tip("Replace (Ctrl+H)") {
-                    IconToggleButton(
-                        checked = search.replaceVisible,
-                        onCheckedChange = { search.replaceVisible = it },
-                    ) {
-                        Icon(Icons.Outlined.FindReplace, contentDescription = "Toggle replace")
-                    }
-                }
-                Tip("Close (Esc)") {
-                    IconButton(onClick = { workspace.closeSearch() }) {
-                        Icon(Icons.Outlined.Close, contentDescription = "Close search")
-                    }
-                }
-            }
-            AnimatedVisibility(search.replaceVisible) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SearchField(
-                        value = replacement,
-                        onValueChange = {
-                            replacement = it
-                            search.replacement = it.text
-                        },
-                        placeholder = "Replace",
-                        modifier = Modifier.weight(1f),
-                        leading = { Icon(Icons.Outlined.FindReplace, contentDescription = null) },
-                        onEnter = { workspace.replaceCurrent() },
-                    )
-                    FilledTonalButton(onClick = { workspace.replaceCurrent() }, enabled = search.matchCount > 0) {
-                        Text("Replace")
-                    }
-                    FilledTonalButton(onClick = { workspace.replaceAll() }, enabled = search.matchCount > 0) {
-                        Text("Replace All")
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SearchOptions(workspace: Workspace) {
-    val search = workspace.search
-    val options = listOf(
-        Triple("Aa", "Match case") { search.caseSensitive } to { v: Boolean -> search.caseSensitive = v },
-        Triple("\\b", "Match whole words") { search.wholeWord } to { v: Boolean -> search.wholeWord = v },
-        Triple(".*", "Regular expression") { search.regex } to { v: Boolean -> search.regex = v },
-    )
-    Row(horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
-        options.forEachIndexed { index, (info, set) ->
-            val (label, description, get) = info
-            Tip(description) {
-                ToggleButton(
-                    checked = get(),
-                    onCheckedChange = {
-                        set(it)
-                        workspace.runSearch(fromCaret = true, scroll = true)
-                    },
-                    shapes = when (index) {
-                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                        options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                    },
-                ) {
-                    Text(label, fontFamily = FontFamily.Monospace)
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun CloseDialog(workspace: Workspace, tab: EditorTab) {
     AlertDialog(
         onDismissRequest = { workspace.closeRequest = null },
@@ -656,11 +438,11 @@ private fun GoToLineDialog(workspace: Workspace) {
         onDismissRequest = { workspace.showGoToLine = false },
         title = { Text("Go to Line") },
         text = {
-            SearchField(
+            CompactField(
                 value = value,
                 onValueChange = { value = it },
                 placeholder = "Line number",
-                modifier = Modifier.focusRequester(focus),
+                modifier = Modifier.fillMaxWidth().focusRequester(focus),
                 onEnter = { go() },
             )
         },
@@ -668,4 +450,3 @@ private fun GoToLineDialog(workspace: Workspace) {
         dismissButton = { TextButton(onClick = { workspace.showGoToLine = false }) { Text("Cancel") } },
     )
 }
-

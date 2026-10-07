@@ -577,6 +577,31 @@ class CodeEditText(context: Context) : EditText(context) {
 
     // ---------------------------------------------------------------------------------------
 
+    /** Pixels at the bottom of the view covered by a floating panel; [revealRange] keeps text above it. */
+    var obscuredBottom = 0
+
+    /** Scrolls so that `start..end` is visible and not hidden behind [obscuredBottom]. */
+    fun revealRange(start: Int, end: Int) {
+        val layout = layout ?: return
+        val line = layout.getLineForOffset(start)
+        val margin = layout.getLineBottom(line) - layout.getLineTop(line)
+        val visibleHeight = height - totalPaddingTop - maxOf(totalPaddingBottom, obscuredBottom)
+        val maxY = (layout.height + totalPaddingTop + totalPaddingBottom - height).coerceAtLeast(0)
+        var y = scrollY
+        val top = layout.getLineTop(line)
+        val bottom = layout.getLineBottom(layout.getLineForOffset(end))
+        if (top < y) y = top - margin
+        else if (bottom > y + visibleHeight) y = bottom - visibleHeight + margin
+        y = y.coerceIn(0, maxY)
+
+        var x = scrollX
+        val visibleWidth = width - totalPaddingLeft - totalPaddingRight
+        val left = layout.getPrimaryHorizontal(start).toInt()
+        val right = layout.getPrimaryHorizontal(end).toInt()
+        if (left < x || right > x + visibleWidth) x = (left - visibleWidth / 3).coerceAtLeast(0)
+        scrollTo(x, y)
+    }
+
     /** 1-based line and column of the caret. */
     fun caretPosition(): Pair<Int, Int> {
         val s = selectionStart.coerceAtLeast(0)

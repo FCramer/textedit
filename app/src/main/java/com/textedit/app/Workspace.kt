@@ -440,8 +440,7 @@ class Workspace(
         val end = search.ranges[i * 2 + 1]
         if (end > editor.length()) return
         editor.setSelection(start, end)
-        editor.bringPointIntoView(end)
-        editor.bringPointIntoView(start)
+        editor.revealRange(start, end)
     }
 
     fun findNext(forward: Boolean) {
