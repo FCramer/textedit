@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalComposeUiApi::class)
+
 package com.textedit.app.ui
 
 import androidx.compose.animation.AnimatedVisibility
@@ -52,6 +54,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
@@ -63,6 +66,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onInterceptKeyBeforeSoftKeyboard
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -196,6 +200,7 @@ internal fun CompactField(
     isError: Boolean = false,
     leading: ImageVector? = null,
     trailing: (@Composable () -> Unit)? = null,
+    onBack: (() -> Unit)? = null,
     onEnter: (shift: Boolean) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -209,7 +214,18 @@ internal fun CompactField(
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
-        modifier = modifier.onPreviewKeyEvent {
+        modifier = modifier
+            .onInterceptKeyBeforeSoftKeyboard {
+                // An open on-screen keyboard (or Gboard's physical-keyboard toolbar) would
+                // otherwise swallow Back just to hide itself.
+                if (onBack != null && (it.key == Key.Back || it.key == Key.Escape)) {
+                    if (it.type == KeyEventType.KeyUp) onBack()
+                    true
+                } else {
+                    false
+                }
+            }
+            .onPreviewKeyEvent {
             if (it.type == KeyEventType.KeyDown && (it.key == Key.Enter || it.key == Key.NumPadEnter)) {
                 onEnter(it.isShiftPressed)
                 true
@@ -297,6 +313,7 @@ internal fun SearchPanel(workspace: Workspace) {
                             )
                         }
                     },
+                    onBack = { workspace.closeSearch() },
                     onEnter = { shift -> workspace.findNext(forward = !shift) },
                 )
                 Tip("Previous match (Shift+Ctrl+G)") {
@@ -341,6 +358,7 @@ internal fun SearchPanel(workspace: Workspace) {
                         },
                         placeholder = "Replace with",
                         modifier = Modifier.weight(1f),
+                        onBack = { workspace.closeSearch() },
                         onEnter = { workspace.replaceCurrent() },
                     )
                     FilledTonalButton(

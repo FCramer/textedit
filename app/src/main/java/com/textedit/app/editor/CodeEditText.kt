@@ -339,6 +339,35 @@ class CodeEditText(context: Context) : EditText(context) {
         setSelection(first, (e - removed).coerceIn(first, text.length))
     }
 
+    /**
+     * Swaps the lines touched by the selection with the line above ([up]) or below, keeping the
+     * selection on the moved text. Done as a single replace so it is one undo step.
+     */
+    fun moveLines(up: Boolean) {
+        val s = selectionStart
+        val e = selectionEnd
+        val blockStart = lineStartOf(s)
+        val lastChar = if (e > s && text[e - 1] == '\n') e - 1 else e
+        val blockEnd = lineEndOf(lastChar)
+        val block = text.substring(blockStart, blockEnd)
+        if (up) {
+            if (blockStart == 0) return
+            val prevStart = lineStartOf(blockStart - 1)
+            val prev = text.substring(prevStart, blockStart - 1)
+            text.replace(prevStart, blockEnd, "$block\n$prev")
+            val shift = blockStart - prevStart
+            setSelection(s - shift, e - shift)
+        } else {
+            if (blockEnd >= text.length) return
+            val nextEnd = lineEndOf(blockEnd + 1)
+            val next = text.substring(blockEnd + 1, nextEnd)
+            text.replace(blockStart, nextEnd, "$next\n$block")
+            val shift = nextEnd - blockEnd
+            setSelection(s + shift, e + shift)
+        }
+        bringPointIntoView(if (up) selectionStart else selectionEnd)
+    }
+
     /** InputFilter: a typed newline carries over the current line's indentation. */
     private fun autoIndent(source: CharSequence, start: Int, end: Int, dest: Spanned, dstart: Int): CharSequence? {
         val c = config ?: return null
@@ -360,6 +389,12 @@ class CodeEditText(context: Context) : EditText(context) {
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         val plain = !event.isCtrlPressed && !event.isAltPressed && !event.isMetaPressed
+        if (event.isAltPressed && !event.isCtrlPressed && !event.isMetaPressed &&
+            (keyCode == KeyEvent.KEYCODE_DPAD_UP || keyCode == KeyEvent.KEYCODE_DPAD_DOWN)
+        ) {
+            moveLines(up = keyCode == KeyEvent.KEYCODE_DPAD_UP)
+            return true
+        }
         if (keyCode == KeyEvent.KEYCODE_TAB && plain) {
             if (event.isShiftPressed) unindent() else indent()
             return true

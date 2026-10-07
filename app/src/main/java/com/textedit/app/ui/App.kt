@@ -193,6 +193,7 @@ private fun EditorScreen(workspace: Workspace, settings: Settings) {
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(Unit) { workspace.messages.collect { snackbar.showSnackbar(it) } }
     val tab = workspace.active
+    BackHandler(enabled = workspace.search.visible) { workspace.closeSearch() }
 
     Scaffold(
         topBar = {

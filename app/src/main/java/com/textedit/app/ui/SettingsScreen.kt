@@ -369,6 +369,7 @@ private val shortcuts = listOf(
     "Editing" to listOf(
         "Ctrl+Z / Shift+Ctrl+Z" to "Undo / redo",
         "Tab / Shift+Tab" to "Indent / unindent",
+        "Alt+Up / Alt+Down" to "Move line(s) up / down",
         "Ctrl+I" to "Go to line",
     ),
     "Find" to listOf(
