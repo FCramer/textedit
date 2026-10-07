@@ -146,6 +146,13 @@ class CodeEditText(context: Context) : EditText(context) {
         initialized = true
     }
 
+    /**
+     * Selection bounds in text order. `selectionStart` is the selection's anchor, so a selection
+     * made backwards (dragging upwards with the mouse or a touch handle) has start > end.
+     */
+    private val selMin get() = minOf(selectionStart, selectionEnd).coerceAtLeast(0)
+    private val selMax get() = maxOf(selectionStart, selectionEnd).coerceAtLeast(0)
+
     private fun dp(v: Int) = (v * resources.displayMetrics.density).roundToInt()
 
     private fun inputTypeFor(spellCheck: Boolean): Int {
@@ -271,8 +278,8 @@ class CodeEditText(context: Context) : EditText(context) {
 
     /** Ctrl+]: indents every line touched by the selection, keeping the selection. */
     fun indentLines() {
-        val s = selectionStart
-        val e = selectionEnd
+        val s = selMin
+        val e = selMax
         val starts = selectedLineStarts()
         val unit = indentUnit(0)
         programmaticEdit { starts.forEach { text.insert(it, unit) } }
@@ -309,8 +316,8 @@ class CodeEditText(context: Context) : EditText(context) {
 
     /** Line starts covered by the selection, last line first. */
     private fun selectedLineStarts(): List<Int> {
-        val s = selectionStart
-        var e = selectionEnd
+        val s = selMin
+        var e = selMax
         if (e > s && text[e - 1] == '\n') e--
         val starts = ArrayList<Int>()
         var line = lineStartOf(e)
@@ -324,8 +331,8 @@ class CodeEditText(context: Context) : EditText(context) {
     }
 
     private fun indent() {
-        val s = selectionStart
-        val e = selectionEnd
+        val s = selMin
+        val e = selMax
         if (s == e) {
             programmaticEdit { text.replace(s, e, indentUnit(columnOf(s))) }
             return
@@ -343,8 +350,8 @@ class CodeEditText(context: Context) : EditText(context) {
 
     private fun unindent() {
         val tabWidth = config?.tabWidth ?: 4
-        val s0 = selectionStart
-        val e0 = selectionEnd
+        val s0 = selMin
+        val e0 = selMax
         // Removed ranges in original offsets; lines are processed last-first so earlier offsets stay valid.
         val removed = ArrayList<Pair<Int, Int>>()
         for (start in selectedLineStarts()) {
@@ -380,11 +387,11 @@ class CodeEditText(context: Context) : EditText(context) {
      * selection on the moved text. Done as a single replace so it is one undo step.
      */
     fun moveLines(up: Boolean) {
-        val s = selectionStart
-        val e = selectionEnd
+        val s = selMin
+        val e = selMax
         val blockStart = lineStartOf(s)
         val lastChar = if (e > s && text[e - 1] == '\n') e - 1 else e
-        val blockEnd = lineEndOf(lastChar)
+        val blockEnd = lineEndOf(lastChar).coerceAtLeast(blockStart)
         val block = text.substring(blockStart, blockEnd)
         if (up) {
             if (blockStart == 0) return
@@ -401,7 +408,7 @@ class CodeEditText(context: Context) : EditText(context) {
             val shift = nextEnd - blockEnd
             setSelection(s + shift, e + shift)
         }
-        bringPointIntoView(if (up) selectionStart else selectionEnd)
+        bringPointIntoView(if (up) selMin else selMax)
     }
 
     /** InputFilter: a typed newline carries over the current line's indentation. */

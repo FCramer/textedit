@@ -350,8 +350,8 @@ class Workspace(
 
     fun openSearch(replace: Boolean) {
         val editor = active.editor
-        val s = editor.selectionStart
-        val e = editor.selectionEnd
+        val s = minOf(editor.selectionStart, editor.selectionEnd)
+        val e = maxOf(editor.selectionStart, editor.selectionEnd)
         if (s in 0 until e && e - s < 200) {
             val selected = editor.text.substring(s, e)
             if ('\n' !in selected) search.query = if (search.regex) Pattern.quote(selected) else selected
@@ -385,7 +385,7 @@ class Workspace(
     }
 
     /** Recomputes matches; the current match becomes the first one at or after [anchor]. */
-    fun runSearch(fromCaret: Boolean, scroll: Boolean, anchor: Int = active.editor.selectionStart) {
+    fun runSearch(fromCaret: Boolean, scroll: Boolean, anchor: Int = minOf(active.editor.selectionStart, active.editor.selectionEnd)) {
         val editor = active.editor
         val pattern = buildPattern()
         if (pattern == null) {
